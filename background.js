@@ -98,12 +98,33 @@ async function makeStatusApiCall(url, options = {}, cache = null) {
     }
 }
 
-// Handle extension installation
-chrome.runtime.onInstalled.addListener(() => {
-    // Initialize default settings
-    chrome.storage.local.set({
-        openListSettings: openListData.settings
-    });
+// Handle extension installation and update
+chrome.runtime.onInstalled.addListener(async () => {
+    try {
+        // onInstalled fires for 'install', 'update', 'chrome_update' and
+        // 'shared_module_update', so this runs well after the first install.
+        // Read what is already stored and only fill in the keys that are
+        // missing, otherwise a browser or extension update would replace the
+        // user's saved settings (including their token) with the defaults.
+        const result = await chrome.storage.local.get(['openListSettings']);
+        const stored = result.openListSettings || {};
+
+        const missingKeys = Object.keys(openListData.settings)
+            .filter(key => stored[key] === undefined);
+
+        if (missingKeys.length === 0) {
+            return;
+        }
+
+        const merged = { ...stored };
+        missingKeys.forEach(key => {
+            merged[key] = openListData.settings[key];
+        });
+
+        await chrome.storage.local.set({ openListSettings: merged });
+    } catch (error) {
+        console.error('Error initializing default settings:', error);
+    }
 });
 
 
